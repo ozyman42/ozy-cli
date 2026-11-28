@@ -91,9 +91,9 @@ function getProcessInfoLinux(pid: number): ProcessInfo {
   }
 
   const status = readFileSync(`/proc/${pid}/status`, 'utf-8');
-  const ppidMatch = status.match(/^PPid:\s+(\d+)/m);
-  if (!ppidMatch) throw new Error(`No PPid in /proc/${pid}/status`);
-  const ppid = parseInt(ppidMatch[1], 10);
+  const ppidText = status.match(/^PPid:\s+(\d+)/m)?.[1];
+  if (ppidText === undefined) throw new Error(`No PPid in /proc/${pid}/status`);
+  const ppid = parseInt(ppidText, 10);
 
   return { ppid, command, cwd };
 }

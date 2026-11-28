@@ -9,6 +9,7 @@ import { commonModules } from "@/modules/common";
 import { SessionError, type ISession, type SetupInput, SetupOutput, StartSessionInput, type SignInput } from "./interface";
 import { AgentRpcGroup } from "./interface-rpc";
 import { prfFlow, PrfInput, type PrfResult } from "./prf-flow";
+import { findExpectedSignRequest } from "./sign-request-match";
 import { AGENT_PORT_FILE_PATH, CURRENT_VERSION, DEFAULT_SESSION_TIMEOUT_SECONDS } from "@/common/constants";
 import { HttpRouter, HttpServer } from "effect/http";
 import { RpcServer, RpcSerialization } from "effect/rpc";
@@ -126,42 +127,6 @@ export class SessionImpl extends implementing(Session).uses(OSPlatform, Crypto, 
     ));
   }
 
-  private isSignRequestInSession(session: ActiveSession, signRequest: SignInput): Option.Option<{index: number}> {
-    if (session.pubkey !== signRequest.pubkey.authorizedKey) {
-      return Option.none();
-    }
-    const trustedParentPid = session.definition.expectedCommonAncestorPID;
-    let foundTrustedParentPid = false;
-    for (let i = 0; i < signRequest.callerTree.length; ++i) {
-      if (signRequest.callerTree[i]!.pid === trustedParentPid) {
-        foundTrustedParentPid = true;
-        break;
-      }
-    }
-    if (!foundTrustedParentPid) {
-      return Option.none();
-    }
-    for (let i = 0; i < session.definition.expectedSignRequests.length; ++i) {
-      const { expectedCallerChain } = session.definition.expectedSignRequests[i]!;
-      let j = 0;
-      for (; j < expectedCallerChain.length; ++j) {
-        const expected = expectedCallerChain[j]!;
-        const actual = signRequest.callerTree[j];
-        if (
-          actual.command !== expected.command ||
-          Option.getOrNull(actual.directory) !== Option.getOrNull(expected.directory)
-        ) {
-          break;
-        }
-      }
-      if (j === expectedCallerChain.length) {
-        // Found match
-        return Option.some({index: i});
-      }
-    }
-    return Option.none();
-  }
-
   private *cacheKey(keyPair: SSHKeyPair, credentialId: CredentialId, cacheMinutes: number): EffectGen<void> {
     const pubkey = keyPair.pubkey.authorizedKey;
     this.keyCache.set(pubkey, keyPair);
@@ -241,8 +206,14 @@ export class SessionImpl extends implementing(Session).uses(OSPlatform, Crypto, 
     // On the no active session case. We create one.
     if (Option.isNone(this.activeSession)) {
       yield* Effect.log(`Received sign request when no session exists. Chain:\n${renderCallerTree(callerTree.slice(-3))}`);
+      const maybeOutermostCaller = Option.fromUndefinedOr(callerTree.at(-1));
+      if (Option.isNone(maybeOutermostCaller)) {
+        return yield* Effect.fail(SessionError.cases.InternalError.make({
+          reason: "Sign request has an empty caller chain, so no session can be started for it"
+        }));
+      }
       yield* this.startSession({
-        expectedCommonAncestorPID: callerTree[callerTree.length - 1].pid,
+        expectedCommonAncestorPID: maybeOutermostCaller.value.pid,
         expectedSignRequests: [{
           expectedCallerChain: callerTree
         }],
@@ -256,7 +227,12 @@ export class SessionImpl extends implementing(Session).uses(OSPlatform, Crypto, 
       }));
     }
     const session = this.activeSession.value;
-    const maybeIndex = this.isSignRequestInSession(session, signRequest);
+    const maybeIndex = findExpectedSignRequest({
+      sessionPubkey: session.pubkey,
+      definition: session.definition,
+      requestPubkey: signRequest.pubkey.authorizedKey,
+      callerTree: signRequest.callerTree,
+    });
     if (Option.isNone(maybeIndex)) {
       // TODO: we could instead create a queue of backed-up sign requests and give
       //       a very short window for each session to collect its requests.

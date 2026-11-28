@@ -90,7 +90,7 @@ export class NpmImpl extends implementing(cliModules.Npm).uses(commonModules.OSP
         packageName: rawName,
         user: user.username,
         summary: `${user.username} has write access to ${rawName}`,
-        latestVersion: metadataOption.value.latestVersion,
+        ...metadataOption.value,
       });
     }
 
@@ -152,7 +152,7 @@ export class NpmImpl extends implementing(cliModules.Npm).uses(commonModules.OSP
       token,
       { alreadyExistsStatus: 409 },
     );
-    return { alreadyConfigured: alreadyExists, otp };
+    return { alreadyConfigured: alreadyExists, ...(otp === undefined ? {} : { otp }) };
   }
 
   *setPackageAccessPolicy({ packageName, token, existingOtp, publicAccess }: NpmPackageAccessPolicyInput): EffectGen<void, string> {
@@ -166,7 +166,7 @@ export class NpmImpl extends implementing(cliModules.Npm).uses(commonModules.OSP
       `https://registry.npmjs.org/-/package/${encoded}/access`,
       body,
       token,
-      { existingOtp },
+      existingOtp === undefined ? {} : { existingOtp },
     );
   }
 
@@ -197,7 +197,7 @@ export class NpmImpl extends implementing(cliModules.Npm).uses(commonModules.OSP
 
     const parsed = yield* parseJsonOutput(stdout, `npm view ${packageName}`);
     const latestVersion = latestVersionFromPackageMetadata(parsed);
-    return Option.some({ latestVersion });
+    return Option.some(latestVersion === undefined ? {} : { latestVersion });
   }
 
   private *loadCollaboratorAccess(packageName: string, token: string, user: string): EffectGen<string | undefined, string> {
@@ -291,7 +291,7 @@ export class NpmImpl extends implementing(cliModules.Npm).uses(commonModules.OSP
     }
 
     let response = yield* this.registryFetch(post(), 'npm registry request failed');
-    if (check(response)) return { otp: undefined, alreadyExists: !isOkStatus(response.status) };
+    if (check(response)) return { alreadyExists: !isOkStatus(response.status) };
 
     if (response.status === 401) {
       const loginUrl = Option.flatMap(

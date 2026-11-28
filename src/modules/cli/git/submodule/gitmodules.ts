@@ -64,16 +64,16 @@ export class Gitmodules {
     let current: Partial<Submodule> | null = null;
 
     for (const line of content.split("\n")) {
-      const headerMatch = line.match(/^\[submodule "(.+)"\]$/);
-      if (headerMatch) {
+      const name = line.match(/^\[submodule "(.+)"\]$/)?.[1];
+      if (name !== undefined) {
         if (current) modules.push(current as Submodule);
-        current = { name: headerMatch[1] };
+        current = { name };
         continue;
       }
       const kvMatch = line.match(/^\s+(\w+)\s*=\s*(.+)$/);
       if (kvMatch && current) {
         const [, key, value] = kvMatch;
-        if (key === "path" || key === "url") current[key] = value.trim();
+        if ((key === "path" || key === "url") && value !== undefined) current[key] = value.trim();
       }
     }
     if (current) modules.push(current as Submodule);

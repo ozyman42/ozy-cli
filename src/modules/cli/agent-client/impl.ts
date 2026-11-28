@@ -19,14 +19,14 @@ function makeAgentClientLayer(port: number) {
 }
 
 class NoResponseError extends Data.TaggedError("NoResponseError")<{}> {
-  public toString() { return "No response from agent."; }
+  public override toString() { return "No response from agent."; }
 }
 
 class NonMatchingVersionError extends Data.TaggedError("NonMatchingVersionError")<{
   cliVersion: string;
   agentVersion: string;
 }> {
-  public toString() {
+  public override toString() {
     return `Agent running but with mismatched version ${this.agentVersion} compared to CLI version ${this.cliVersion}`;
   }
 }

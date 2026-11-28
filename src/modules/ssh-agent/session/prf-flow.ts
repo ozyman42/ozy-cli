@@ -93,7 +93,7 @@ export function* prfFlow(input: PrfInput): EffectGen<PrfResult, SessionError, Co
                   const completed = yield* Deferred.succeed(deferred, {
                     seed: decrypted,
                     credentialId: CredentialId.fromBase64(body.credentialId),
-                    cacheMinutes: body.cacheMinutes,
+                    ...(body.cacheMinutes === undefined ? {} : { cacheMinutes: body.cacheMinutes }),
                   });
                   if (!completed) {
                     yield* Effect.fail(SessionError.cases.InternalError.make({
@@ -150,5 +150,5 @@ export function* prfFlow(input: PrfInput): EffectGen<PrfResult, SessionError, Co
     SSHKeyPair.fromSeed(seed, `${FUTURE_TOOL_NAME}-key-v1`),
     Effect.mapError(reason => SessionError.cases.InternalError.make({ reason }))
   );
-  return { keyPair, credentialId, cacheMinutes };
+  return { keyPair, credentialId, ...(cacheMinutes === undefined ? {} : { cacheMinutes }) };
 }

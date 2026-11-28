@@ -70,8 +70,8 @@ function processCommand(input: SpawnProcessInput): string[] {
 
 function spawnOptions(input: SpawnProcessInput) {
   return {
-    cwd: input.cwd,
-    env: input.env,
+    ...(input.cwd === undefined ? {} : { cwd: input.cwd }),
+    ...(input.env === undefined ? {} : { env: input.env }),
     stdin: input.stdin ?? "ignore",
     stdout: input.stdout ?? "pipe",
     stderr: input.stderr ?? "pipe",

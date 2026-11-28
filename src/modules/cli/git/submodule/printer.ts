@@ -23,11 +23,10 @@ interface Line {
 }
 
 function render(lines: Line[], prefix = ""): void {
-  for (let i = 0; i < lines.length; i++) {
+  for (const [i, l] of lines.entries()) {
     const last = i === lines.length - 1;
     const branch = last ? "└── " : "├── ";
     const child = last ? "    " : "│   ";
-    const l = lines[i];
     const label = l.isKey ? key(l.label) : fsName(l.label);
     let out = `${prefix}${branch}${label}`;
     if (l.value !== undefined) out += `: ${l.value}`;
@@ -38,8 +37,9 @@ function render(lines: Line[], prefix = ""): void {
 }
 
 function buildPathTree(parts: string[], children: Line[]): Line {
-  if (parts.length === 1) return { label: parts[0], children };
-  return { label: parts[0], children: [buildPathTree(parts.slice(1), children)] };
+  const [label = "", ...rest] = parts;
+  if (rest.length === 0) return { label, children };
+  return { label, children: [buildPathTree(rest, children)] };
 }
 
 function resultLine(label: string, result: string | { error: string } | undefined): Line {
@@ -138,11 +138,8 @@ export function printSyncState(modules: Gitmodules, state: GitState): void {
       const idxSha8 = idx.commit.slice(0, 8);
       const matches = headSha && idx.commit === headSha;
       const mismatches = headSha && idx.commit !== headSha;
-      indexNode = {
-        label: "index",
-        value: idxSha8,
-        status: matches ? ok : mismatches ? fail(`head is ${headSha.slice(0, 8)}`) : undefined,
-      };
+      const status = matches ? ok : mismatches ? fail(`head is ${headSha.slice(0, 8)}`) : undefined;
+      indexNode = { label: "index", value: idxSha8, ...(status === undefined ? {} : { status }) };
     }
 
     const dotGitNode: Line = {
@@ -221,6 +218,7 @@ type FixTree = Map<string, { subtree: FixTree; fixes: Fix[] }>;
 
 function addToFixTree(tree: FixTree, fix: Fix, depth = 0): void {
   const seg = fix.location[depth];
+  if (seg === undefined) return;
   if (!tree.has(seg)) tree.set(seg, { subtree: new Map(), fixes: [] });
   const node = tree.get(seg)!;
   if (depth === fix.location.length - 1) {
@@ -238,7 +236,7 @@ function fixTreeToLines(tree: FixTree): Line[] {
       for (const fix of fixes) {
         const actionStr = fix.action === "deleted" ? `${RED}deleted${RESET}` : `${GREEN}synced${RESET}`;
         const status = fix.detail ? `${actionStr}  ${fix.detail}` : actionStr;
-        lines.push({ label, status, children: children.length > 0 ? children : undefined });
+        lines.push({ label, status, ...(children.length > 0 ? { children } : {}) });
       }
     } else {
       lines.push({ label, children });

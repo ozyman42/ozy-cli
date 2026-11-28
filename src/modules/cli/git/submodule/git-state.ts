@@ -60,10 +60,10 @@ function parseGitConfig(content: string): GitConfigSubmodule[] {
   let current: Partial<GitConfigSubmodule> | null = null;
 
   for (const line of content.split("\n")) {
-    const headerMatch = line.match(/^\[submodule "(.+)"\]$/);
-    if (headerMatch) {
+    const name = line.match(/^\[submodule "(.+)"\]$/)?.[1];
+    if (name !== undefined) {
       if (current?.name) entries.push(current as GitConfigSubmodule);
-      current = { name: headerMatch[1] };
+      current = { name };
       continue;
     }
     if (!current) continue;
@@ -162,15 +162,16 @@ function* readWorkingTreeEntry(osPlatform: IOSPlatform, repoRoot: string, subPat
     type = "file";
     const content = yield* readTextFile(dotGit);
     const match = content.match(/^gitdir:\s*(.+)$/m);
-    gitdirTarget = match?.[1].trim();
+    gitdirTarget = match?.[1]?.trim();
   }
 
-  if (!existsSync(workingTreeAbs)) return { path: subPath, type, gitdirTarget };
+  const entry = { path: subPath, type, ...(gitdirTarget === undefined ? {} : { gitdirTarget }) };
+  if (!existsSync(workingTreeAbs)) return entry;
 
   const remote = yield* spawnGitInDir(osPlatform, ["remote", "get-url", "origin"], workingTreeAbs);
   const headCommit = yield* spawnGitInDir(osPlatform, ["rev-parse", "HEAD"], workingTreeAbs);
 
-  return { path: subPath, type, gitdirTarget, remote, headCommit };
+  return { ...entry, remote, headCommit };
 }
 
 // --- main reader ---
@@ -201,7 +202,7 @@ export function* readGitState(osPlatform: IOSPlatform, repoRoot: string, extraPa
     const remoteUrlOption = yield* readModuleDirRemoteUrl(join(modulesRoot, rel));
     moduleDirs.push({
       relativePath: rel,
-      remoteUrl: Option.isSome(remoteUrlOption) ? remoteUrlOption.value : undefined,
+      ...(Option.isSome(remoteUrlOption) ? { remoteUrl: remoteUrlOption.value } : {}),
     });
   }
 

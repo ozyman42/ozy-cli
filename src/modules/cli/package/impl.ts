@@ -152,7 +152,7 @@ export class PackageImpl extends implementing(cliModules.Package).uses(
     yield* Npm.setPackageAccessPolicy({
       packageName: packageRef.raw,
       token: user.token,
-      existingOtp: trust.otp,
+      ...(trust.otp === undefined ? {} : { existingOtp: trust.otp }),
       publicAccess: !privateAccess
     });
     log('  ✓ configured');
